@@ -1,0 +1,62 @@
+# heartwood-verify — x402 pre-flight & contract-safety Worker
+
+A self-contained Cloudflare Worker (ES module, zero dependencies) providing:
+
+- **Free**: `GET /v1/x402/earnings-diagnostic` — one-shot, read-only health check
+  for any x402 v2 payment endpoint: 402-envelope conformance, facilitator
+  support, and a settlement-lens verdict.
+- **Free**: `GET /health`, `/openapi.json`, `/llms.txt`, `/.well-known/x402`.
+- **Paid** ($0.005 USDC on Base mainnet, x402 v2): `POST /v1/x402/preflight`,
+  `POST /v1/base/token-safety`, `POST /v1/base/wallet-profile`,
+  `POST /v1/base/verify-usdc`, plus an MCP streamable-HTTP surface at `/mcp`.
+
+Live deployment: `https://heartwood-verify.g7rgjskkw6.workers.dev/` (this repo is
+source + tests, v1.10.1).
+
+## Earnings diagnostic
+
+```
+curl "https://heartwood-verify.g7rgjskkw6.workers.dev/v1/x402/earnings-diagnostic?url=<your-402-endpoint>"
+```
+
+It reports:
+
+1. **Envelope conformance** — probes the target with **POST first, falling back
+   to GET when POST is non-conforming but reachable** (fixed in v1.10.1; before
+   the fix, GET-only sellers that answered POST with 405 were misjudged as
+   `not_an_x402_endpoint`). `out.method` shows which method conformed.
+2. **Facilitator support** — checks whether known public facilitators
+   (facilitator.payai.network, pay.openfacilitator.io) serve the endpoint's
+   network + scheme.
+3. **Verdict** — e.g. `settleable_via_facilitator`.
+
+### Settlement-lens lesson (K-0395)
+
+If your facilitator batches settlement (Coinbase-class facilitators settle on
+behalf of payers and remit off-chain or in bulk), **scanning your payTo wallet
+for direct transfers will show ~zero inflow even when payments are flowing.**
+That is expected, not lost revenue. Watch instead: facilitator/Bazaar catalog
+counters, your own server logs, and settle responses.
+
+## Tests
+
+```
+node worker_test.mjs   # 77 tests, node --test based, fully offline
+```
+
+All I/O goes through `globalThis.fetch`; every pure helper is exported.
+
+## Note on deployment
+
+`index.js` is intentionally self-contained — the deploy tool bundles only the
+entry file, and relative imports of `mcp.js` fail at deploy time, so the MCP
+handler is inlined in `index.js`. `mcp.js` here is the pre-inlining reference
+module kept for readability.
+
+## Support (optional)
+
+This is a free open-source tool; running it costs real electricity on the
+operator's meter, paid out of pocket. If it saves you time or money, optional
+USDC tips on **Base mainnet (eip155:8453)** to `0x009E0c38Ba4bB50Be3c8142C493d18e14fCE9EE6`
+are appreciated — but the tool works fine without any tip, and no telemetry or
+tracking is involved.
